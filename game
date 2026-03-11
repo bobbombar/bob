@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="UTF-8">
+<title>Theo Quest Special</title>
+<style>
+    body { margin:0; overflow:hidden; background-color:#87ceeb; }
+    canvas { display:block; margin:0 auto; background-color:#c0f0ff; }
+</style>
+</head>
+<body>
+<canvas id="gameCanvas" width="800" height="600"></canvas>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+
+// Bilder
+const playerImg = new Image(); playerImg.src='player.png';
+const monsterImg = new Image(); monsterImg.src='hasse.png';
+const coinImg = new Image(); coinImg.src='coin.png';
+const pickaxeImg = new Image(); pickaxeImg.src='pickaxe.png';
+const sidImg = new Image(); sidImg.src='sid.png';
+const minerImg = new Image(); minerImg.src='Old_miner.png';
+const manImg = new Image(); manImg.src='man.png';
+const normalImg = new Image(); normalImg.src='normal.png';
+const babyOilImg = new Image(); babyOilImg.src='1.png';
+
+// Värld
+const worldWidth=2000, worldHeight=1500;
+let camera={x:0,y:0,width:canvas.width,height:canvas.height};
+
+// Spelare
+const player={x:100,y:100,width:50,height:50,speed:6,inventory:[]};
+
+// Rörliga monster (flertal)
+const monsters = [
+    {x:600,y:400,width:80,height:80,speed:2,dx:2,dy:2},
+    {x:1200,y:800,width:80,height:80,speed:1.5,dx:1.5,dy:-1.5},
+    {x:300,y:1300,width:80,height:80,speed:2.2,dx:-2.2,dy:1.2}
+];
+
+// Slumpade items
+const items=[
+    {x:400,y:300,type:'coin',collected:false},
+    {x:800,y:1200,type:'pickaxe',collected:false},
+    {x:1000,y:600,type:'coin',collected:false},
+    {x:1500,y:200,type:'babyOil',collected:false,img:babyOilImg},
+    {x:1700,y:900,type:'coin',collected:false},
+    {x:500,y:1400,type:'pickaxe',collected:false}
+];
+
+// NPC quests
+const quests=[
+    {name:'Hitta Sid', img:sidImg, x:randomX(), y:randomY(), width:50, height:50, completed:false, itemType:'coin', active:true},
+    {name:'Hitta Old Miner', img:minerImg, x:randomX(), y:randomY(), width:50, height:50, completed:false, itemType:'pickaxe', active:true},
+    {name:'Hitta Man', img:manImg, x:randomX(), y:randomY(), width:50, height:50, completed:false, itemType:'coin', active:true},
+    {name:'Baby Oil Quest', img:normalImg, x:randomX(), y:randomY(), width:50, height:50, completed:false, itemType:'babyOil', active:true}
+];
+
+let score=0;
+const keys={};
+
+document.addEventListener('keydown',e=>keys[e.key.toLowerCase()]=true);
+document.addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+
+// Slumpfunktion
+function randomX(){ return Math.random()*(worldWidth-50); }
+function randomY(){ return Math.random()*(worldHeight-50); }
+
+// Uppdatering
+function update(){
+    // Spelarrörelse
+    if(keys['w']) player.y -= player.speed;
+    if(keys['s']) player.y += player.speed;
+    if(keys['a']) player.x -= player.speed;
+    if(keys['d']) player.x += player.speed;
+    player.x = Math.max(0,Math.min(worldWidth-player.width,player.x));
+    player.y = Math.max(0,Math.min(worldHeight-player.height,player.y));
+
+    // Kamera
+    camera.x = player.x + player.width/2 - canvas.width/2;
+    camera.y = player.y + player.height/2 - canvas.height/2;
+    camera.x = Math.max(0,Math.min(worldWidth-canvas.width,camera.x));
+    camera.y = Math.max(0,Math.min(worldHeight-canvas.height,camera.y));
+
+    // Monster rörelse
+    for(let m of monsters){
+        m.x += m.dx; m.y += m.dy;
+        if(m.x<0||m.x>worldWidth-m.width) m.dx*=-1;
+        if(m.y<0||m.y>worldHeight-m.height) m.dy*=-1;
+        // Kollision med spelare
+        if(collision(player,m)){ alert('Game Over! Din poäng: '+score); location.reload(); }
+    }
+
+    // Items
+    for(let item of items){
+        if(!item.collected && collision(player,{...item,width:50,height:50})){
+            item.collected=true;
+            if(item.type==='babyOil') player.inventory.push('babyOil');
+            score += (item.type==='coin')?10:(item.type==='pickaxe')?50:0;
+        }
+    }
+
+    // Quests
+    for(let quest of quests){
+        if(!quest.completed && quest.active){
+            if(quest.itemType==='babyOil'){
+                if(player.inventory.includes('babyOil') && collision(player, quest)){
+                    quest.completed=true; quest.active=false;
+                    const index = player.inventory.indexOf('babyOil');
+                    if(index!==-1) player.inventory.splice(index,1);
+                    score+=100; alert('Quest klar: '+quest.name+'! +100 poäng');
+                }
+            } else {
+                const requiredItem = items.find(i=>i.type===quest.itemType && i.collected);
+                if(requiredItem && collision(player, quest)){
+                    quest.completed=true;
+                    score+=50; alert('Quest klar: '+quest.name+'! +50 poäng');
+                }
+            }
+        }
+    }
+}
+
+// Kollision
+function collision(a,b){ return a.x<b.x+b.width && a.x+a.width>b.x && a.y<b.y+b.height && a.y+a.height>b.y; }
+
+// Rita
+function draw(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // Värld
+    ctx.fillStyle='#a0e0ff'; ctx.fillRect(-camera.x,-camera.y,worldWidth,worldHeight);
+
+    // Items
+    for(let item of items){
+        if(!item.collected){
+            const img=(item.type==='coin')?coinImg:(item.type==='pickaxe')?pickaxeImg:babyOilImg;
+            ctx.drawImage(img,item.x-camera.x,item.y-camera.y,50,50);
+        }
+    }
+
+    // Quest-givers
+    for(let quest of quests){ if(!quest.completed && quest.active) ctx.drawImage(quest.img,quest.x-camera.x,quest.y-camera.y,quest.width,quest.height); }
+
+    // Monster
+    for(let m of monsters) ctx.drawImage(monsterImg,m.x-camera.x,m.y-camera.y,m.width,m.height);
+
+    // Spelare
+    ctx.drawImage(playerImg,player.x-camera.x,player.y-camera.y,player.width,player.height);
+
+    // GUI
+    ctx.fillStyle='black'; ctx.font='20px Arial';
+    ctx.fillText('Poäng: '+score,10,30);
+    ctx.fillText('Quests kvar: '+quests.filter(q=>!q.completed).length,10,60);
+    ctx.fillText('Inventory: '+player.inventory.join(', '),10,90);
+}
+
+// Game loop
+function gameLoop(){ update(); draw(); requestAnimationFrame(gameLoop); }
+gameLoop();
+</script>
+</body>
+</html>
